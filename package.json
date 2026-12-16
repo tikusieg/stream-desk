@@ -1,0 +1,15 @@
+{
+  "name": "stream-desk",
+  "version": "1.0.0",
+  "description": "YouTube、Twitch、Web ページを自由に配置できるブラウザ用マルチビューア",
+  "license": "MIT",
+  "repository": "github:tikusieg/stream-desk",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs",
+    "check": "node --check public/app.js && node --check public/player.js && node --check server.mjs"
+  },
+  "engines": { "node": ">=20" }
+}

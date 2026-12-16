@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Stream Desk</title>
+<meta name="description" content="配信やページを、好きな位置とサイズで。">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23121721'/%3E%3Crect x='5' y='6' width='15' height='12' rx='2' fill='%237ee7ca'/%3E%3Crect x='13' y='15' width='14' height='11' rx='2' fill='%23778cff'/%3E%3C/svg%3E">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.13/dist/index.global.js"></script>
+<script async id="lucideScript" src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+</head>
+<body class="h-dvh overflow-hidden scheme-dark bg-zinc-950 text-zinc-100 [&_button]:cursor-pointer
+      [&_svg]:pointer-events-none [&.dragging_iframe]:pointer-events-none
+      [&_:focus-visible]:outline-emerald-400 antialiased">
+<button id="menuToggle" class="fixed top-[23px] right-[25px] z-[2147483647] size-9 rounded-lg border border-emerald-400 bg-emerald-950
+      text-emerald-200 shadow-lg hover:bg-emerald-300 hover:text-emerald-950
+      aria-expanded:border-transparent aria-expanded:bg-transparent aria-expanded:text-zinc-200
+      aria-expanded:shadow-none aria-expanded:hover:bg-zinc-700 [&_svg]:size-5" type="button" aria-label="メニューを開く" aria-controls="sidebar" aria-expanded="false" title="メニュー">☰</button>
+<aside id="sidebar" class="fixed inset-x-3 top-3 z-[2147483646] flex max-h-[60dvh] items-start gap-4 overflow-auto border py-2.5 pl-3
+      pr-[60px] transition duration-150 motion-reduce:transition-none inert:invisible inert:-translate-y-2
+      inert:opacity-0 max-[561px]:flex-col max-[561px]:gap-2.5 max-[561px]:pr-3 rounded-2xl
+      border-white/10 bg-zinc-900/90 shadow-xl backdrop-blur-xl" aria-label="配信と表示の設定" inert>
+<header class="shrink-0 whitespace-nowrap flex items-center gap-3">
+<span class="relative size-9 rounded-lg border border-emerald-700 bg-emerald-950" aria-hidden="true"><i class="absolute left-1.5 top-2 h-3 w-4 rounded-sm border border-emerald-300"></i><i class="absolute left-3 top-4 h-3 w-4 rounded-sm border border-emerald-100 bg-emerald-700"></i></span>
+<h1 class="text-base font-semibold tracking-tight">Stream Desk</h1>
+</header>
+<div class="ml-auto min-w-0 justify-end max-[561px]:w-full flex items-start gap-3 max-[561px]:gap-2">
+<section class="min-w-0 w-[292px]" aria-label="配信を追加">
+<form id="addForm" class="flex">
+<input id="url" class="h-9 flex-1 min-w-0 rounded-l-lg border border-r-0 px-3 text-sm focus-visible:-outline-offset-2
+      bg-zinc-950/80 border-zinc-700 placeholder:text-zinc-500 focus-visible:outline-emerald-400" type="text" inputmode="url" aria-label="配信・ページのURL" placeholder="https://…" required autocomplete="off">
+<button class="size-9 shrink-0 rounded-r-lg border bg-emerald-400 border-emerald-400 text-emerald-950 hover:bg-emerald-300 hover:border-emerald-300" type="submit">追加</button>
+</form>
+<p id="error" class="mt-2 text-sm text-red-300 empty:hidden" role="alert"></p>
+<p id="muteNotice" class="mt-2 text-sm text-zinc-300" role="status" hidden>一部のウィンドウは個別にミュートしてください。</p>
+</section>
+<section class="flex shrink-0 divide-x divide-white/10 rounded-lg border text-zinc-200 [&>button]:h-[34px]
+      [&>button]:w-[35px] [&>button:first-child]:rounded-l-lg [&>button:last-child]:rounded-r-lg
+      [&>button:hover]:bg-zinc-700 [&>button[aria-pressed=true]]:bg-emerald-900
+      [&>button[aria-pressed=true]]:text-emerald-200 bg-zinc-800/70 border-white/10">
+<button id="mixerToggle" class="in-[body:has(#mixer:popover-open)]:bg-emerald-900" type="button" popovertarget="mixer">音量調整</button>
+<button id="muteAll" type="button" aria-pressed="false">すべてミュート</button>
+<button id="saveSession" type="button" aria-live="polite">セッションに保存</button>
+<button id="fullscreen" type="button">全画面</button>
+</section>
+</div>
+<span id="count" hidden>
+</span>
+<span id="actionStatus" class="sr-only" role="status">
+</span>
+</aside>
+<section id="mixer" class="fixed inset-auto right-3 top-[78px] m-0 w-[min(340px,100vw_-_24px)] max-h-[calc(100dvh-90px)]
+      overflow-auto max-[561px]:top-[124px] max-[561px]:max-h-[calc(100dvh-136px)] border rounded-2xl
+      bg-zinc-900/95 backdrop-blur-xl border-white/10 shadow-2xl text-zinc-100 p-5" popover aria-label="音量調整">
+  <header class="flex items-center justify-between"><h2 class="text-sm font-semibold tracking-tight">音量調整</h2><button class="size-7 rounded-md hover:bg-zinc-700" type="button" popovertarget="mixer" popovertargetaction="hide">閉じる</button></header>
+  <div id="masterVolume" class="border-b border-zinc-700 pb-4"></div>
+  <div id="volumeRows"></div>
+  <p id="volumeEmpty" class="mt-4 text-zinc-400">配信を追加すると個別に音量を調整できます。</p>
+</section>
+<main id="viewport" class="fixed inset-0 overflow-hidden">
+<div id="workspace" class="relative min-h-full min-w-full bg-[radial-gradient(#27272a_1px,transparent_1px)] bg-size-[24px_24px]">
+<div id="empty" hidden>
+</div>
+</div>
+</main>
+<script src="app.js">
+</script>
+</body>
+</html>
