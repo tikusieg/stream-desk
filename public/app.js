@@ -52,23 +52,27 @@ function decorateWindow(w) {
   actionLabel(w.dim,'サイズ・比率を設定');
   actionLabel(w.el.querySelector('.resize-handle'),'ドラッグ、または矢印キーでサイズ変更')
 }
-const SESSION_KEY='stream-desk-layout-v1';
+const LAYOUT_KEY='stream-desk-layout-v1';
+const closedTwitch=new Map();
+function windowState({url,x,y,width,height,ratioLocked,ratio,geometryLocked}) {
+  return {url,x,y,width,height,ratioLocked,ratio,geometryLocked};
+}
 const SAVE_DELAY_MS=5000;
 let restoring=false,saveTimer,savePending=false;
-function saveSession() {
+function saveLayout() {
   if(restoring)return;
   clearTimeout(saveTimer);
   try {
-    sessionStorage.setItem(SESSION_KEY,JSON.stringify( {
-      version:1,windows:Array.from(windows.values()).sort((a,b)=>Number(a.el.style.zIndex)-Number(b.el.style.zIndex)).map(w=>( {
-        url:w.url,x:w.x,y:w.y,width:w.width,height:w.height,ratioLocked:w.ratioLocked,ratio:w.ratio,geometryLocked:w.geometryLocked
-      }))
+    localStorage.setItem(LAYOUT_KEY,JSON.stringify( {
+      version:1,
+      windows:[...windows.values()].sort((a,b)=>Number(a.el.style.zIndex)-Number(b.el.style.zIndex)).map(windowState),
+      closedTwitch:[...closedTwitch.values()]
     }));
     savePending=false;
     return true
   }
   catch {
-    error.textContent='セッションを保存できません。ブラウザの保存設定をご確認ください。';
+    error.textContent='このブラウザに保存できません。ブラウザの保存設定をご確認ください。';
     return false
   }
 }
@@ -77,10 +81,10 @@ function scheduleSave() {
   savePending=true;
   if(document.body.classList.contains('dragging'))return;
   clearTimeout(saveTimer);
-  saveTimer=setTimeout(saveSession,SAVE_DELAY_MS);
+  saveTimer=setTimeout(saveLayout,SAVE_DELAY_MS);
 }
 function flushPendingSave() {
-  if(savePending)saveSession();
+  if(savePending)saveLayout();
 }
 function constrainGeometry(w,rect,resize=false) {
   const vw=Math.max(1,viewport.clientWidth),vh=Math.max(1,viewport.clientHeight);
@@ -271,6 +275,7 @@ function apply(w) {
   scheduleSave()
 }
 function closeWindow(w) {
+  if(w.type==='twitch')closedTwitch.set(w.src,windowState(w));
   w.el.remove();
   windows.delete(w.id);
   w.volumeRow.remove();
@@ -391,10 +396,10 @@ function setupSizeControls(w) {
     const button=document.createElement('button');
     button.type='button';
     button.className='h-6 rounded border border-zinc-700 px-1.5 text-zinc-200 enabled:hover:bg-zinc-700 aria-pressed:bg-emerald-900 aria-pressed:text-emerald-300 disabled:opacity-45';
-    button.textContent=width+'×'+height;
+    button.textContent=height+'p';
     button.dataset.width=width;
     button.dataset.height=height;
-    actionLabel(button,button.textContent+' px に変更');
+    actionLabel(button,height+'p（'+width+'×'+height+' px）に変更');
     button.addEventListener('click',()=> {
       if(w.geometryLocked)return;
       closeSizeControls(w);
@@ -609,7 +614,7 @@ function updateWindowMute(w) {
   }
   updateMuteNotice();
 }
-function loadWindowContent(w,autoplay=false) {
+function loadWindowContent(w,autoplay) {
   w.mutedMedia.clear();
   const source=new URL(w.src);
   if(w.interactivePlayer) {
@@ -697,11 +702,12 @@ function addWindow(raw,saved) {
     w.ratioLocked=true;
     w.ratio=Number.isFinite(saved.ratio)&&saved.ratio>0?saved.ratio:w.width/w.height
   }
+  if(w.type==='twitch')closedTwitch.delete(w.src);
   windows.set(id,w);
-  loadWindowContent(w,!saved);
+  loadWindowContent(w,!restoring);
   workspace.append(el);
   setupSizeControls(w);
-  el.querySelector('.reload').addEventListener('click',()=>loadWindowContent(w));
+  el.querySelector('.reload').addEventListener('click',()=>loadWindowContent(w,true));
   el.querySelector('.close').addEventListener('click',()=>closeWindow(w));
   el.addEventListener('pointerdown',()=>focusWindow(w));
   drag(w,el.querySelector('.window-bar'),false);
@@ -782,8 +788,38 @@ if(document.modelContext?.registerTool) {
   }
 }
 const menuToggle=document.querySelector('#menuToggle'),sidebar=document.querySelector('#sidebar');
+const twitchHistory=document.querySelector('#twitchHistory');
+twitchHistory.addEventListener('beforetoggle',event=> {
+  if(event.newState!=='open')return;
+  const list=twitchHistory.querySelector('div');
+  list.replaceChildren();
+  const entries=new Map(closedTwitch);
+  for(const w of windows.values())if(w.type==='twitch')entries.set(w.src,w);
+  if(!entries.size)list.textContent='Twitchの履歴はありません。';
+  for(const item of [...entries.values()].reverse()) {
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='flex w-full items-center justify-between gap-3 rounded-md p-2 hover:bg-zinc-700';
+    const name=document.createElement('span');
+    name.className='truncate';
+    name.textContent=parseURL(item.url).title;
+    const action=document.createElement('span');
+    action.className='shrink-0 text-xs text-emerald-300';
+    action.textContent=item.el?'手前に表示':'再度開く';
+    button.append(name,action);
+    button.addEventListener('click',()=> {
+      if(item.el)focusWindow(item);
+      else addWindow(item.url,item);
+      setSidebar(false);
+    });
+    list.append(button);
+  }
+});
 function setSidebar(open) {
-  if(!open)mixer.hidePopover();
+  if(!open) {
+    mixer.hidePopover();
+    twitchHistory.hidePopover();
+  }
   sidebar.inert=!open;
   menuToggle.setAttribute('aria-expanded',String(open));
   actionIcon(menuToggle,open?'close':'menu',open?'メニューを閉じる':'メニューを開く');
@@ -795,16 +831,18 @@ menuToggle.addEventListener('click',()=> {
   else menuToggle.focus();
 });
 document.addEventListener('keydown',event=> {
-  if(event.key==='Escape'&&!sidebar.inert&&!mixer.matches(':popover-open')) {
+  if(event.key==='Escape'&&!sidebar.inert&&!document.querySelector(':popover-open')) {
     event.preventDefault();
     setSidebar(false);
     menuToggle.focus();
   }
 });
-function restoreSession() {
-  let saved;
+function restoreLayout() {
+  let saved,migrate;
   try {
-    saved=JSON.parse(sessionStorage.getItem(SESSION_KEY)||'null')
+    const stored=localStorage.getItem(LAYOUT_KEY);
+    migrate=stored===null;
+    saved=JSON.parse(stored??sessionStorage.getItem(LAYOUT_KEY))
   }
   catch {
     error.textContent='保存済みのレイアウトを読み込めませんでした。';
@@ -813,6 +851,15 @@ function restoreSession() {
   if(!saved||saved.version!==1||!Array.isArray(saved.windows))return;
   restoring=true;
   let skipped=0;
+  if(Array.isArray(saved.closedTwitch))for(const item of saved.closedTwitch) {
+    try {
+      const data=parseURL(item.url);
+      if(data.type==='twitch')closedTwitch.set(data.src,windowState(item));
+    }
+    catch {
+      skipped++
+    }
+  }
   for(const item of saved.windows) {
     try {
       if(!item||typeof item.url!=='string')throw Error();
@@ -824,9 +871,9 @@ function restoreSession() {
   }
   restoring=false;
   if(skipped)error.textContent='一部のウィンドウを復元できませんでした。';
-  saveSession();
+  if(migrate&&!skipped&&saveLayout())sessionStorage.removeItem(LAYOUT_KEY);
 }
-restoreSession();
+restoreLayout();
 window.addEventListener('pagehide',flushPendingSave);
 document.addEventListener('visibilitychange',()=> {
   if(document.visibilityState==='hidden')flushPendingSave()
@@ -843,24 +890,24 @@ viewport.addEventListener('pointerdown',event=> {
   if(!event.target.closest('.window'))clearWindowFocus()
 });
 let saveFeedbackTimer;
-document.querySelector('#saveSession').addEventListener('click',()=> {
-  const button=document.querySelector('#saveSession');
+document.querySelector('#saveLayout').addEventListener('click',()=> {
+  const button=document.querySelector('#saveLayout');
   clearTimeout(saveFeedbackTimer);
-  if(saveSession()) {
+  if(saveLayout()) {
     error.textContent='';
     actionIcon(button,'check','保存しました');
-    document.querySelector('#actionStatus').textContent='セッションに保存しました';
+    document.querySelector('#actionStatus').textContent='このブラウザに保存しました';
     saveFeedbackTimer=setTimeout(()=> {
-      actionIcon(button,'save','セッションに保存')
+      actionIcon(button,'save','このブラウザに保存')
     },1800)
   }
   else {
-    actionIcon(button,'save','セッションに保存')
+    actionIcon(button,'save','このブラウザに保存')
   }
 });
 actionIcon(document.querySelector('#addForm button'),'add','URLを追加');
 actionIcon(muteAll,'sound','すべてミュート');
-actionIcon(document.querySelector('#saveSession'),'save','セッションに保存');
+actionIcon(document.querySelector('#saveLayout'),'save','このブラウザに保存');
 actionIcon(document.querySelector('#fullscreen'),'expand','全画面表示');
 actionIcon(menuToggle,'menu','メニューを開く');
 var tooltipElement,tooltipTarget;
