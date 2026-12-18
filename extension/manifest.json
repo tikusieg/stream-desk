@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Stream Desk に追加",
+  "description": "右クリックしたリンクや現在のページを Stream Desk に追加します。",
+  "version": "1.0.0",
+  "permissions": ["contextMenus", "scripting"],
+  "host_permissions": ["https://stream-desk.guisekit.com/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "Stream Desk を開く" }
+}
